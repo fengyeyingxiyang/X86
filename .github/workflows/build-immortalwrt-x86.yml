@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libncurses-dev zlib1g-dev gawk git gettext libssl-dev \
-            xsltproc rsync wget unzip python3 zstd file curl qemu-utils
+            xsltproc rsync wget unzip python3 zstd file curl qemu-utils genisoimage
 
       - name: Download and verify official ImageBuilder
         run: |
@@ -70,6 +70,14 @@ jobs:
           else
             echo "::warning::OpenClash 内核下载失败，固件内不含内核，可在 Web 界面中在线更新"
           fi
+
+      - name: Only build bare-metal images (skip ISO / VM disk formats)
+        run: |
+          cd ib
+          for k in ISO_IMAGES VDI_IMAGES VMDK_IMAGES VHDX_IMAGES QCOW2_IMAGES; do
+            sed -i "s/^CONFIG_${k}=y/# CONFIG_${k} is not set/" .config
+          done
+          grep -E "ISO_IMAGES|VDI_IMAGES|VMDK_IMAGES|VHDX_IMAGES|QCOW2_IMAGES|GRUB_IMAGES|GRUB_EFI_IMAGES|ROOTFS_SQUASHFS|ROOTFS_EXT4FS" .config || true
 
       - name: Build image
         run: |
