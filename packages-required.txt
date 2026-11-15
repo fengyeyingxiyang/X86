@@ -10,9 +10,8 @@ luci-i18n-firewall-zh-cn
 -dnsmasq
 dnsmasq-full
 
-# frps / ZeroTier / OpenVPN
-luci-app-frps
-frps
+# frpc / ZeroTier / OpenVPN
+luci-app-frpc
 luci-app-zerotier
 zerotier
 luci-app-openvpn

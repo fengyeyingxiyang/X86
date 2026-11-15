@@ -2,11 +2,14 @@
 
 # 中文语言包（部分插件的翻译可能已经内置在主包里）
 luci-i18n-package-manager-zh-cn
-luci-i18n-frps-zh-cn
+luci-i18n-frpc-zh-cn
 luci-i18n-zerotier-zh-cn
 luci-i18n-openvpn-zh-cn
 luci-i18n-passwall-zh-cn
 luci-compat
+
+# frpc 客户端程序（luci-app-frpc 已依赖它，这里显式列出）
+frpc
 
 # PassWall 常用组件
 sing-box

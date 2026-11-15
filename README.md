@@ -2,9 +2,9 @@
 
 用**官方 ImageBuilder + 官方软件源**出固件，不从源码编译（几分钟完成）。软件包全部来自官方源，之后可以直接在路由器上用官方源升级插件。
 
-- 目标：x86_64 generic（BIOS + UEFI，`.img.gz`，rootfs 1GB）
+- 目标：x86_64 generic，squashfs，rootfs 1GB。只发布两个镜像：`squashfs-combined-efi`（UEFI 启动）和 `squashfs-combined`（传统 BIOS 启动）；运行工作流时可用 `boot_mode` 只出其中一种
 - 版本：ImmortalWrt 25.12.2（apk 包管理器）
-- 内置：frps、ZeroTier、OpenVPN、OpenClash（含 Meta 内核）、PassWall
+- 内置：frpc、ZeroTier、OpenVPN、OpenClash（含 Meta 内核）、PassWall
 - 界面：LuCI 全中文，默认语言 zh_cn
 - LAN 地址：192.168.11.1（首次开机脚本设置）
 - OpenVPN：首次开机自动生成 5 个客户端文件 `/etc/openvpn/clients/client1~5.ovpn`（证书内嵌，UDP 1194，服务端网段 10.8.0.0/24）。连接地址在运行工作流时通过 `ovpn_remote` 填写（或设置仓库变量 `OVPN_REMOTE`）

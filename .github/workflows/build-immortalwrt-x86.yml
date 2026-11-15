@@ -10,6 +10,12 @@ on:
         description: "ImmortalWrt 版本号"
         required: false
         default: "25.12.2"
+      boot_mode:
+        description: "启动方式：uefi=只出 UEFI 镜像，bios=只出传统 BIOS 镜像，both=两种都出"
+        required: false
+        type: choice
+        options: [both, uefi, bios]
+        default: "both"
       ovpn_remote:
         description: "OpenVPN 客户端连接的域名或公网 IP（写入 5 个客户端文件）"
         required: false
@@ -28,6 +34,7 @@ permissions:
 
 env:
   VERSION: ${{ github.event.inputs.version || '25.12.2' }}
+  BOOT_MODE: ${{ github.event.inputs.boot_mode || 'both' }}
   OVPN_REMOTE: ${{ github.event.inputs.ovpn_remote || vars.OVPN_REMOTE || 'your.domain.com' }}
   TZ: Asia/Shanghai
 
@@ -37,7 +44,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install ImageBuilder dependencies
         run: |
@@ -71,13 +78,18 @@ jobs:
             echo "::warning::OpenClash 内核下载失败，固件内不含内核，可在 Web 界面中在线更新"
           fi
 
-      - name: Only build bare-metal images (skip ISO / VM disk formats)
+      - name: Only build the images we need
         run: |
           cd ib
-          for k in ISO_IMAGES VDI_IMAGES VMDK_IMAGES VHDX_IMAGES QCOW2_IMAGES; do
-            sed -i "s/^CONFIG_${k}=y/# CONFIG_${k} is not set/" .config
-          done
-          grep -E "ISO_IMAGES|VDI_IMAGES|VMDK_IMAGES|VHDX_IMAGES|QCOW2_IMAGES|GRUB_IMAGES|GRUB_EFI_IMAGES|ROOTFS_SQUASHFS|ROOTFS_EXT4FS" .config || true
+          off() { sed -i "s/^CONFIG_$1=y/# CONFIG_$1 is not set/" .config; }
+          # 不需要：ISO、虚拟机磁盘格式、ext4 版本（只保留 squashfs，支持恢复出厂设置）
+          for k in ISO_IMAGES VDI_IMAGES VMDK_IMAGES VHDX_IMAGES QCOW2_IMAGES TARGET_ROOTFS_EXT4FS; do off $k; done
+          case "$BOOT_MODE" in
+            uefi) off GRUB_IMAGES ;;
+            bios) off GRUB_EFI_IMAGES ;;
+          esac
+          echo "启动方式: $BOOT_MODE"
+          grep -E "_IMAGES|ROOTFS_(SQUASHFS|EXT4FS)" .config || true
 
       - name: Build image
         run: |
@@ -98,24 +110,21 @@ jobs:
       - name: Collect firmware
         run: |
           mkdir -p firmware
-          cd ib/bin/targets/x86/64
-          cp -f *.img.gz *.manifest sha256sums "$GITHUB_WORKSPACE/firmware/" 2>/dev/null || true
-          ls -lh "$GITHUB_WORKSPACE/firmware"
+          cp ib/bin/targets/x86/64/*squashfs-combined*.img.gz ib/bin/targets/x86/64/*.manifest firmware/
+          (cd firmware && sha256sum * > sha256sums)
+          ls -lh firmware
           echo "RELEASE_TAG=ImmortalWrt-X86-${VERSION}-$(date +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ImmortalWrt-X86-firmware
-          path: firmware/
-
       - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: ${{ env.RELEASE_TAG }}
-          body: |
-            ImmortalWrt ${{ env.VERSION }} x86_64 固件（官方 ImageBuilder，软件包均来自官方源）
-            LAN: 192.168.11.1，默认中文界面
-            内置：frps / ZeroTier / OpenVPN / OpenClash / PassWall
-          files: firmware/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          ImmortalWrt ${VERSION} x86_64（官方 ImageBuilder，内核与软件包均来自官方源）
+          LAN: 192.168.11.1，默认中文界面
+          内置：frpc / ZeroTier / OpenVPN / OpenClash / PassWall
+
+          - \`...squashfs-combined-efi.img.gz\`：UEFI 启动
+          - \`...squashfs-combined.img.gz\`：传统 BIOS 启动
+          EOF
+          gh release create "$RELEASE_TAG" firmware/* --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file notes.md
