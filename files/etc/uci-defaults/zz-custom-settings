@@ -13,13 +13,16 @@ uci -q set network.lan.ipaddr='192.168.11.1'
 uci -q set network.lan.netmask='255.255.255.0'
 uci -q commit network
 
-# PassWall：路由本机 + LAN 主机的 7001-7009 端口都进入代理端口列表
+# PassWall：中国大陆外代理模式（大陆 IP/域名直连，其余走代理）
+# 路由本机 + LAN 主机的 TCP 7001-7009 加入代理端口列表（UDP 默认全端口）
 [ -s /etc/config/passwall ] || cp /usr/share/passwall/0_default_config /etc/config/passwall 2>/dev/null
 if [ -s /etc/config/passwall ]; then
   uci -q set passwall.@global[0].localhost_proxy='1'
   uci -q set passwall.@global[0].client_proxy='1'
   uci -q set passwall.@global[0].tcp_proxy_mode='proxy'
   uci -q set passwall.@global[0].udp_proxy_mode='proxy'
+  uci -q set passwall.@global[0].chn_list='direct'
+  uci -q set passwall.@global[0].use_gfw_list='1'
   uci -q set passwall.@global_forwarding[0].tcp_redir_ports='22,25,53,80,143,443,465,587,853,873,993,995,5222,7001:7009,8080,8443,9418'
   uci -q set passwall.@global_forwarding[0].udp_redir_ports='1:65535'
   uci -q set passwall.@global_forwarding[0].tcp_no_redir_ports='disable'

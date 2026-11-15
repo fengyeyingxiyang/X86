@@ -3,10 +3,14 @@ name: Build ImmortalWrt X86
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: "ImmortalWrt 源码分支"
+      tag:
+        description: "ImmortalWrt 源码标签或分支"
         required: false
-        default: "openwrt-24.10"
+        default: "v25.12.2"
+      ovpn_remote:
+        description: "OpenVPN 客户端连接的域名或公网 IP（写入 5 个客户端文件）"
+        required: false
+        default: "your.domain.com"
   push:
     branches: [main]
     paths:
@@ -20,7 +24,8 @@ permissions:
 
 env:
   REPO_URL: https://github.com/immortalwrt/immortalwrt
-  REPO_BRANCH: ${{ github.event.inputs.branch || 'openwrt-24.10' }}
+  REPO_BRANCH: ${{ github.event.inputs.tag || 'v25.12.2' }}
+  OVPN_REMOTE: ${{ github.event.inputs.ovpn_remote || vars.OVPN_REMOTE || 'your.domain.com' }}
   CONFIG_FILE: x86_64.config
   DIY_SCRIPT: diy-part2.sh
   TZ: Asia/Shanghai
@@ -78,6 +83,7 @@ jobs:
       - name: Load custom config and files
         run: |
           [ -e files ] && cp -r files openwrt/files
+          sed -i "s|__OVPN_REMOTE__|${OVPN_REMOTE}|g" openwrt/files/etc/uci-defaults/zz-openvpn-setup
           cp "$CONFIG_FILE" openwrt/.config
           chmod +x "$DIY_SCRIPT"
           cd openwrt
@@ -101,13 +107,15 @@ jobs:
           missing=0
           for p in luci luci-app-passwall luci-app-openclash luci-app-frps luci-app-zerotier luci-app-openvpn \
                    luci-i18n-base-zh-cn luci-i18n-frps-zh-cn luci-i18n-zerotier-zh-cn luci-i18n-openvpn-zh-cn \
-                   frps zerotier openvpn-openssl xray-core chinadns-ng dnsmasq-full; do
+                   frps zerotier openvpn-openssl openssl-util xray-core chinadns-ng dnsmasq-full; do
             if ! grep -q "^CONFIG_PACKAGE_${p}=y" .config; then
               echo "::error::包未被选中或不存在: ${p}"
               missing=1
             fi
           done
           [ "$missing" = 0 ] || exit 1
+          grep -q "^CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy=y" .config \
+            || echo "::warning::PassWall 的 nftables 透明代理选项未选中"
           grep -E "^CONFIG_TARGET_(x86|x86_64)=y" .config
 
       - name: Download sources
@@ -141,6 +149,6 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ env.RELEASE_TAG }}
           body: |
-            ImmortalWrt x86_64 固件（LAN: 192.168.11.1，默认中文界面）
+            ImmortalWrt 25.12.2 x86_64 固件（LAN: 192.168.11.1，默认中文界面）
             内置：frps / ZeroTier / OpenVPN / OpenClash / PassWall
           files: firmware/*

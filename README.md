@@ -1,10 +1,11 @@
 # ImmortalWrt X86 固件（GitHub Actions 云编译）
 
 - 目标：x86_64 generic（BIOS + UEFI，`.img.gz`，rootfs 1GB）
-- 源码：immortalwrt/immortalwrt `openwrt-24.10`
+- 源码：immortalwrt/immortalwrt `v25.12.2`（apk 包管理器）
 - 内置：frps、ZeroTier、OpenVPN、OpenClash（含 Meta 内核）、PassWall（含 xray / sing-box / hysteria / chinadns-ng 等依赖）
 - 界面：LuCI 全中文，默认语言 zh_cn
 - LAN 地址：192.168.11.1
+- OpenVPN：首次开机自动生成 5 个客户端文件 `/etc/openvpn/clients/client1~5.ovpn`（证书内嵌，UDP 1194，服务端网段 10.8.0.0/24）。连接地址在运行工作流时通过 `ovpn_remote` 填写（或设置仓库变量 `OVPN_REMOTE`）
 - PassWall：路由本机与 LAN 主机的 TCP/UDP 7001-7009 端口在代理端口列表内
 
 ## 使用

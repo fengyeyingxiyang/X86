@@ -1,0 +1,168 @@
+#!/bin/sh
+# 首次开机：生成 OpenVPN 服务端证书 + 5 个客户端文件
+# 客户端文件位置：/etc/openvpn/clients/client1.ovpn ... client5.ovpn
+# __OVPN_REMOTE__ 在编译时由工作流替换为实际域名/IP
+
+REMOTE="__OVPN_REMOTE__"
+PORT=1194
+VPN_NET="10.8.0.0"
+LAN_NET="192.168.11.0"
+DIR=/etc/openvpn
+PKI=$DIR/pki
+CLIENTS=$DIR/clients
+T=/tmp/ovpn-pki
+
+[ -f "$PKI/ca.crt" ] && exit 0
+command -v openssl >/dev/null 2>&1 || exit 0
+command -v openvpn >/dev/null 2>&1 || exit 0
+
+mkdir -p "$PKI" "$CLIENTS" "$T"
+chmod 700 "$PKI"
+cd "$T" || exit 0
+
+# 起始时间固定为 2020 年，避免首次开机系统时间偏早导致证书“尚未生效”
+START=20200101000000Z
+END=20500101000000Z
+
+cat > ca.cnf <<EOF
+[ ca ]
+default_ca = CA_default
+[ CA_default ]
+dir = $T
+database = $T/index.txt
+new_certs_dir = $T
+serial = $T/serial
+default_md = sha256
+policy = policy_any
+unique_subject = no
+copy_extensions = none
+[ policy_any ]
+commonName = supplied
+[ req ]
+distinguished_name = dn
+prompt = no
+[ dn ]
+CN = ca
+[ v3_ca ]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+[ v3_server ]
+basicConstraints = CA:FALSE
+keyUsage = digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+[ v3_client ]
+basicConstraints = CA:FALSE
+keyUsage = digitalSignature
+extendedKeyUsage = clientAuth
+EOF
+
+: > index.txt
+echo 01 > serial
+
+# CA（EC prime256v1，生成很快，不需要 DH 参数）
+openssl ecparam -name prime256v1 -genkey -noout -out ca.key 2>/dev/null
+openssl req -new -key ca.key -subj "/CN=openvpn-ca" -config ca.cnf -out ca.csr 2>/dev/null
+openssl ca -batch -config ca.cnf -selfsign -keyfile ca.key -in ca.csr -out ca.crt \
+  -extensions v3_ca -startdate $START -enddate $END -notext 2>/dev/null
+
+sign() {  # $1=名称 $2=扩展段
+  openssl ecparam -name prime256v1 -genkey -noout -out "$1.key" 2>/dev/null
+  openssl req -new -key "$1.key" -subj "/CN=$1" -config ca.cnf -out "$1.csr" 2>/dev/null
+  openssl ca -batch -config ca.cnf -cert ca.crt -keyfile ca.key -in "$1.csr" -out "$1.crt" \
+    -extensions "$2" -startdate $START -enddate $END -notext 2>/dev/null
+}
+
+sign server v3_server
+for i in 1 2 3 4 5; do sign "client$i" v3_client; done
+
+openvpn --genkey secret tc.key 2>/dev/null || openvpn --genkey --secret tc.key 2>/dev/null
+
+[ -s ca.crt ] && [ -s server.crt ] && [ -s client5.crt ] && [ -s tc.key ] || { rm -rf "$T"; rm -rf "$PKI"; exit 1; }
+
+cp ca.crt server.crt server.key tc.key "$PKI/"
+chmod 600 "$PKI"/*.key
+
+# 服务端配置
+cat > $DIR/server.conf <<EOF
+port $PORT
+proto udp
+dev tun0
+topology subnet
+server $VPN_NET 255.255.255.0
+push "route $LAN_NET 255.255.255.0"
+ca $PKI/ca.crt
+cert $PKI/server.crt
+key $PKI/server.key
+dh none
+tls-crypt $PKI/tc.key
+data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+keepalive 10 120
+persist-key
+persist-tun
+user nobody
+group nogroup
+status /tmp/openvpn-status.log
+verb 3
+EOF
+
+# 5 个客户端文件（证书与密钥内嵌，一个文件即可导入）
+for i in 1 2 3 4 5; do
+  {
+    echo "client"
+    echo "dev tun"
+    echo "proto udp"
+    echo "remote $REMOTE $PORT"
+    echo "resolv-retry infinite"
+    echo "nobind"
+    echo "persist-key"
+    echo "persist-tun"
+    echo "remote-cert-tls server"
+    echo "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
+    echo "verb 3"
+    echo "<ca>"; cat ca.crt; echo "</ca>"
+    echo "<cert>"; cat "client$i.crt"; echo "</cert>"
+    echo "<key>"; cat "client$i.key"; echo "</key>"
+    echo "<tls-crypt>"; cat tc.key; echo "</tls-crypt>"
+  } > "$CLIENTS/client$i.ovpn"
+  chmod 600 "$CLIENTS/client$i.ovpn"
+done
+rm -rf "$T"
+
+# 启用服务端实例
+uci -q delete openvpn.myvpn
+uci set openvpn.myvpn=openvpn
+uci set openvpn.myvpn.enabled='1'
+uci set openvpn.myvpn.config="$DIR/server.conf"
+uci commit openvpn
+
+# 网络与防火墙：tun0 独立接口 + vpn 区域，放行 UDP 1194
+uci -q set network.ovpn=interface
+uci -q set network.ovpn.proto='none'
+uci -q set network.ovpn.device='tun0'
+uci commit network
+
+uci -q set firewall.ovpn_zone=zone
+uci -q set firewall.ovpn_zone.name='vpn'
+uci -q set firewall.ovpn_zone.network='ovpn'
+uci -q set firewall.ovpn_zone.input='ACCEPT'
+uci -q set firewall.ovpn_zone.output='ACCEPT'
+uci -q set firewall.ovpn_zone.forward='ACCEPT'
+uci -q set firewall.ovpn_fwd_lan=forwarding
+uci -q set firewall.ovpn_fwd_lan.src='vpn'
+uci -q set firewall.ovpn_fwd_lan.dest='lan'
+uci -q set firewall.ovpn_fwd_lan2=forwarding
+uci -q set firewall.ovpn_fwd_lan2.src='lan'
+uci -q set firewall.ovpn_fwd_lan2.dest='vpn'
+uci -q set firewall.ovpn_fwd_wan=forwarding
+uci -q set firewall.ovpn_fwd_wan.src='vpn'
+uci -q set firewall.ovpn_fwd_wan.dest='wan'
+uci -q set firewall.ovpn_allow=rule
+uci -q set firewall.ovpn_allow.name='Allow-OpenVPN'
+uci -q set firewall.ovpn_allow.src='wan'
+uci -q set firewall.ovpn_allow.proto='udp'
+uci -q set firewall.ovpn_allow.dest_port="$PORT"
+uci -q set firewall.ovpn_allow.target='ACCEPT'
+uci commit firewall
+
+exit 0
