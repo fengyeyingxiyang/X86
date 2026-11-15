@@ -6,7 +6,6 @@ luci-i18n-frps-zh-cn
 luci-i18n-zerotier-zh-cn
 luci-i18n-openvpn-zh-cn
 luci-i18n-passwall-zh-cn
-luci-i18n-openclash-zh-cn
 luci-compat
 
 # PassWall 常用组件
@@ -18,11 +17,6 @@ microsocks
 tcping
 v2ray-geoip
 v2ray-geosite
-shadowsocks-libev-ss-redir
-shadowsocks-libev-ss-local
-shadowsocksr-libev-ssr-redir
-shadowsocksr-libev-ssr-local
-trojan-plus
 v2ray-plugin
 simple-obfs
 naiveproxy
@@ -53,7 +47,6 @@ kmod-inet-diag
 # 网卡 / 虚拟化驱动
 kmod-ixgbe
 kmod-vmxnet3
-kmod-virtio-net
 kmod-usb-storage
 
 # 常用工具

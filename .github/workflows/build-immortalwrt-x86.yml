@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libncurses-dev zlib1g-dev gawk git gettext libssl-dev \
-            xsltproc rsync wget unzip python3 zstd file curl
+            xsltproc rsync wget unzip python3 zstd file curl qemu-utils
 
       - name: Download and verify official ImageBuilder
         run: |
@@ -78,9 +78,13 @@ jobs:
 
       - name: Verify port-fix patch applies to the PassWall in this image
         run: |
-          F=$(find ib/build_dir -path '*/usr/share/passwall/nftables.sh' | head -1)
-          echo "rootfs 中的 PassWall 脚本: $F"
-          test -n "$F"
+          F=$(find ib -path '*/usr/share/passwall/nftables.sh' -not -path '*/dl/*' | head -1)
+          if [ -z "$F" ]; then
+            echo "::error::在镜像的 rootfs 中没有找到 PassWall 的 nftables.sh"
+            find ib -maxdepth 3 -type d -name 'root-*' || true
+            exit 1
+          fi
+          echo "PassWall 脚本: $F"
           sh files/usr/bin/psw-port-fix "$F" --check
 
       - name: Collect firmware
