@@ -1,0 +1,32 @@
+#!/bin/sh
+# 守护循环：发现 PassWall 脚本被升级覆盖（补丁丢失）后自动重新打补丁，并重启 PassWall 使规则生效。
+# 补丁结构不匹配时只记一次日志，等脚本再次变化后才重试。
+
+F=/usr/share/passwall/nftables.sh
+PATCHED='NFTSET_VPS th dport != 7001-7009 counter return'
+FAILED_SUM=""
+
+while true; do
+  sleep 5
+  [ -f "$F" ] || continue
+  [ "$(grep -c "$PATCHED" "$F")" = 4 ] && { FAILED_SUM=""; continue; }
+
+  SUM=$(md5sum "$F" | cut -d' ' -f1)
+  [ "$SUM" = "$FAILED_SUM" ] && continue
+
+  # 升级过程中文件可能还没写完，稍等再处理
+  sleep 5
+  psw-port-fix "$F"
+  rc=$?
+  if [ "$rc" = 0 ]; then
+    logger -t psw-port-fix "PassWall 脚本已重新打补丁（7001-7009 强制走代理）"
+    if [ "$(uci -q get passwall.@global[0].enabled)" = 1 ]; then
+      /etc/init.d/passwall restart >/dev/null 2>&1
+      logger -t psw-port-fix "已重启 PassWall 使规则生效"
+    fi
+    FAILED_SUM=""
+  else
+    FAILED_SUM=$(md5sum "$F" | cut -d' ' -f1)
+    logger -t psw-port-fix "补丁不适用于当前 PassWall 版本（返回 $rc），7001-7009 可能被直连，请更新补丁"
+  fi
+done

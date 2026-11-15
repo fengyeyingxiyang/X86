@@ -10,3 +10,9 @@ grep -n '192.168.11.1' "$CFG"
 if [ -d files/etc/uci-defaults ]; then
   chmod +x files/etc/uci-defaults/* || true
 fi
+if [ -d files/usr/bin ]; then
+  chmod +x files/usr/bin/* || true
+fi
+if [ -d files/etc/init.d ]; then
+  chmod +x files/etc/init.d/* || true
+fi

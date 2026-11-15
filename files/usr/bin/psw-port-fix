@@ -1,0 +1,44 @@
+#!/bin/sh
+# 让 PassWall 不再对“节点服务器自身地址”的 7001-7009 端口直连放行。
+# 用法：psw-port-fix [nftables.sh 路径] [--check]
+#   默认路径 /usr/share/passwall/nftables.sh
+#   --check：只在临时副本上试打补丁并返回结果，不改动原文件（编译时用来校验补丁仍然适用）
+# 返回值：0=已打补丁或本来就是补丁状态  2=规则结构不匹配  3=文件不存在
+# 补丁可重复执行，PassWall 被升级覆盖后再执行一次即可。
+
+F=/usr/share/passwall/nftables.sh
+CHECK=0
+for a in "$@"; do
+  case "$a" in
+    --check) CHECK=1 ;;
+    *) F="$a" ;;
+  esac
+done
+
+PATCHED='NFTSET_VPS th dport != 7001-7009 counter return'
+[ -f "$F" ] || exit 3
+
+count() { grep -c "$PATCHED" "$1"; }
+
+if [ "$(count "$F")" = 4 ] && [ "$CHECK" = 0 ]; then
+  exit 0
+fi
+
+TMP=$(mktemp /tmp/psw-fix.XXXXXX) || exit 3
+cp "$F" "$TMP"
+sed -i 's/\(PSW_\(OUTPUT_\)\{0,1\}\(MANGLE\|NAT\) ip daddr @\$NFTSET_VPS\) counter return/\1 th dport != 7001-7009 counter return/' "$TMP"
+
+if [ "$(count "$TMP")" != 4 ] || ! sh -n "$TMP"; then
+  rm -f "$TMP"
+  exit 2
+fi
+
+if [ "$CHECK" = 1 ]; then
+  rm -f "$TMP"
+  exit 0
+fi
+
+# 写回原文件内容（保留原权限）
+cat "$TMP" > "$F"
+rm -f "$TMP"
+exit 0

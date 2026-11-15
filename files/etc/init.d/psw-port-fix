@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+# 在 PassWall(START=99) 之前打补丁，并常驻监视升级后补丁是否丢失
+
+START=90
+USE_PROCD=1
+
+start_service() {
+	/usr/bin/psw-port-fix || logger -t psw-port-fix "开机打补丁失败，PassWall 脚本结构可能已变化"
+
+	procd_open_instance
+	procd_set_param command /usr/bin/psw-port-fix-watch
+	procd_set_param respawn
+	procd_close_instance
+}

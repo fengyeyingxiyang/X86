@@ -30,4 +30,7 @@ if [ -s /etc/config/passwall ]; then
   uci -q commit passwall
 fi
 
+# 启用 PassWall 端口补丁服务（PassWall 升级后自动重新打补丁）
+/etc/init.d/psw-port-fix enable
+
 exit 0
