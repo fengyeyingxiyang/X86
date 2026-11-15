@@ -10,31 +10,16 @@ on:
         description: "ImmortalWrt 版本号"
         required: false
         default: "25.12.2"
-      boot_mode:
-        description: "启动方式：uefi=只出 UEFI 镜像，bios=只出传统 BIOS 镜像，both=两种都出"
-        required: false
-        type: choice
-        options: [both, uefi, bios]
-        default: "both"
       ovpn_remote:
         description: "OpenVPN 客户端连接的域名或公网 IP（写入 5 个客户端文件）"
         required: false
         default: "your.domain.com"
-  push:
-    branches: [main]
-    paths:
-      - "packages-required.txt"
-      - "packages-optional.txt"
-      - "scripts/**"
-      - "files/**"
-      - ".github/workflows/build-immortalwrt-x86.yml"
 
 permissions:
   contents: write
 
 env:
   VERSION: ${{ github.event.inputs.version || '25.12.2' }}
-  BOOT_MODE: ${{ github.event.inputs.boot_mode || 'both' }}
   OVPN_REMOTE: ${{ github.event.inputs.ovpn_remote || vars.OVPN_REMOTE || 'your.domain.com' }}
   TZ: Asia/Shanghai
 
@@ -82,13 +67,8 @@ jobs:
         run: |
           cd ib
           off() { sed -i "s/^CONFIG_$1=y/# CONFIG_$1 is not set/" .config; }
-          # 不需要：ISO、虚拟机磁盘格式、ext4 版本（只保留 squashfs，支持恢复出厂设置）
+          # 只保留 squashfs 的 UEFI + BIOS 两种镜像，其余格式（ISO、虚拟机磁盘、ext4）都不生成
           for k in ISO_IMAGES VDI_IMAGES VMDK_IMAGES VHDX_IMAGES QCOW2_IMAGES TARGET_ROOTFS_EXT4FS; do off $k; done
-          case "$BOOT_MODE" in
-            uefi) off GRUB_IMAGES ;;
-            bios) off GRUB_EFI_IMAGES ;;
-          esac
-          echo "启动方式: $BOOT_MODE"
           grep -E "_IMAGES|ROOTFS_(SQUASHFS|EXT4FS)" .config || true
 
       - name: Build image
@@ -107,11 +87,13 @@ jobs:
           echo "PassWall 脚本: $F"
           sh files/usr/bin/psw-port-fix "$F" --check
 
-      - name: Collect firmware
+      - name: Collect firmware (UEFI + BIOS images only)
         run: |
           mkdir -p firmware
-          cp ib/bin/targets/x86/64/*squashfs-combined*.img.gz ib/bin/targets/x86/64/*.manifest firmware/
-          (cd firmware && sha256sum * > sha256sums)
+          cd ib/bin/targets/x86/64
+          cp *-squashfs-combined-efi.img.gz *-squashfs-combined.img.gz "$GITHUB_WORKSPACE/firmware/"
+          cd "$GITHUB_WORKSPACE"
+          [ "$(ls firmware | wc -l)" = 2 ] || { echo "::error::应恰好有 2 个镜像"; ls firmware; exit 1; }
           ls -lh firmware
           echo "RELEASE_TAG=ImmortalWrt-X86-${VERSION}-$(date +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
 

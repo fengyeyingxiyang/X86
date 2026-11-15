@@ -2,7 +2,7 @@
 
 用**官方 ImageBuilder + 官方软件源**出固件，不从源码编译（几分钟完成）。软件包全部来自官方源，之后可以直接在路由器上用官方源升级插件。
 
-- 目标：x86_64 generic，squashfs，rootfs 1GB。只发布两个镜像：`squashfs-combined-efi`（UEFI 启动）和 `squashfs-combined`（传统 BIOS 启动）；运行工作流时可用 `boot_mode` 只出其中一种
+- 目标：x86_64 generic，squashfs，rootfs 1GB。只发布两个镜像：`squashfs-combined-efi`（UEFI 启动）和 `squashfs-combined`（传统 BIOS 启动）
 - 版本：ImmortalWrt 25.12.2（apk 包管理器）
 - 内置：frpc、ZeroTier、OpenVPN、OpenClash（含 Meta 内核）、PassWall
 - 界面：LuCI 全中文，默认语言 zh_cn
@@ -12,7 +12,7 @@
 
 ## 使用
 
-Actions → Build ImmortalWrt X86 → Run workflow（推送配置文件到 main 也会自动触发）。完成后固件在 Releases 和 Artifacts 中。
+Actions → Build ImmortalWrt X86 → Run workflow（仅手动触发，推送代码不会自动构建）。完成后两个镜像在 Releases 中。
 
 ## 文件
 
