@@ -54,7 +54,6 @@ kmod-inet-diag
 kmod-ixgbe
 kmod-vmxnet3
 kmod-virtio-net
-kmod-usb-net-rtl8152
 kmod-usb-storage
 
 # 常用工具
