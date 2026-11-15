@@ -1,0 +1,26 @@
+# 必须存在的官方软件包（缺失则构建失败）。每行可写多个，# 开头为注释。
+
+# LuCI 与中文界面
+luci
+luci-ssl
+luci-i18n-base-zh-cn
+luci-i18n-firewall-zh-cn
+
+# dnsmasq-full（替换默认 dnsmasq，PassWall/OpenClash 需要）
+-dnsmasq
+dnsmasq-full
+
+# frps / ZeroTier / OpenVPN
+luci-app-frps
+frps
+luci-app-zerotier
+zerotier
+luci-app-openvpn
+openvpn-openssl
+openssl-util
+
+# PassWall / OpenClash
+luci-app-passwall
+luci-app-openclash
+xray-core
+chinadns-ng

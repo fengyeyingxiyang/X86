@@ -1,0 +1,62 @@
+# 可选软件包：官方源里没有的会被自动跳过（构建日志里会有 warning），不会让构建失败。
+
+# 中文语言包（部分插件的翻译可能已经内置在主包里）
+luci-i18n-package-manager-zh-cn
+luci-i18n-frps-zh-cn
+luci-i18n-zerotier-zh-cn
+luci-i18n-openvpn-zh-cn
+luci-i18n-passwall-zh-cn
+luci-i18n-openclash-zh-cn
+luci-compat
+
+# PassWall 常用组件
+sing-box
+hysteria
+dns2socks
+ipt2socks
+microsocks
+tcping
+v2ray-geoip
+v2ray-geosite
+shadowsocks-libev-ss-redir
+shadowsocks-libev-ss-local
+shadowsocksr-libev-ssr-redir
+shadowsocksr-libev-ssr-local
+trojan-plus
+v2ray-plugin
+simple-obfs
+naiveproxy
+ipset
+ip-full
+kmod-nft-tproxy
+kmod-nft-socket
+kmod-nft-nat
+
+# OpenClash 依赖
+bash
+curl
+ca-bundle
+ca-certificates
+coreutils
+coreutils-nohup
+coreutils-base64
+coreutils-sort
+jsonfilter
+ruby
+ruby-yaml
+unzip
+libcap
+libcap-bin
+kmod-tun
+kmod-inet-diag
+
+# 网卡 / 虚拟化驱动
+kmod-ixgbe
+kmod-vmxnet3
+kmod-virtio-net
+kmod-usb-net-rtl8152
+kmod-usb-storage
+
+# 常用工具
+htop
+nano
