@@ -80,6 +80,20 @@ jobs:
           ./scripts/feeds install -f -p passwall_packages -a
           ./scripts/feeds install -f -p passwall luci-app-passwall
 
+      - name: Patch PassWall - force node-host ports 7001-7009 through proxy
+        working-directory: openwrt
+        run: |
+          # 默认 PassWall 对“节点服务器自身地址”的所有端口直连放行（psw_vps return）。
+          # 节点同地址的 7001-7009 上有其他服务，直连会被封，所以这几个端口不再放行，继续走代理规则。
+          # 代理程序自身的出站连接由后面的 mark 0xff return 规则保护，不会形成回环。
+          F=feeds/passwall/luci-app-passwall/root/usr/share/passwall/nftables.sh
+          test -f "$F"
+          sed -i 's/\(PSW_\(OUTPUT_\)\{0,1\}\(MANGLE\|NAT\) ip daddr @\$NFTSET_VPS\) counter return/\1 th dport != 7001-7009 counter return/' "$F"
+          n=$(grep -c 'NFTSET_VPS th dport != 7001-7009 counter return' "$F")
+          echo "patched rules: $n"
+          [ "$n" = 4 ] || { echo "::error::PassWall nftables.sh 结构已变化，补丁未按预期应用（匹配 $n 处，应为 4）"; exit 1; }
+          sh -n "$F"
+
       - name: Load custom config and files
         run: |
           [ -e files ] && cp -r files openwrt/files

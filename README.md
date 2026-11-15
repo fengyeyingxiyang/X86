@@ -6,7 +6,7 @@
 - 界面：LuCI 全中文，默认语言 zh_cn
 - LAN 地址：192.168.11.1
 - OpenVPN：首次开机自动生成 5 个客户端文件 `/etc/openvpn/clients/client1~5.ovpn`（证书内嵌，UDP 1194，服务端网段 10.8.0.0/24）。连接地址在运行工作流时通过 `ovpn_remote` 填写（或设置仓库变量 `OVPN_REMOTE`）
-- PassWall：路由本机与 LAN 主机的 TCP/UDP 7001-7009 端口在代理端口列表内
+- PassWall：中国大陆外模式；路由本机与 LAN 主机访问任何国外地址（包括节点服务器自身）的 7001-7009 端口都强制走代理。实现方式：构建时给 PassWall 的 `nftables.sh` 打补丁，节点自身地址仅对 7001-7009 以外的端口直连放行
 
 ## 使用
 
@@ -23,4 +23,5 @@ Actions → Build ImmortalWrt X86 → Run workflow（推送配置文件到 main 
 ## 注意
 
 - OpenClash 与 PassWall 不要同时启用，二者都会接管透明代理。
-- PassWall 默认的“中国大陆 IP 直连”仍然生效：7001-7009 端口的流量若目的地是国内 IP，会按直连处理。
+- PassWall 的“中国大陆 IP 直连”仍然生效：7001-7009 端口若目的地是国内 IP，按直连处理。
+- 补丁匹配的规则行数不是 4 时构建会报错，说明上游 PassWall 脚本结构变了，需要重新适配。
