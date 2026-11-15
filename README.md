@@ -1,0 +1,25 @@
+# ImmortalWrt X86 固件（GitHub Actions 云编译）
+
+- 目标：x86_64 generic（BIOS + UEFI，`.img.gz`，rootfs 1GB）
+- 源码：immortalwrt/immortalwrt `openwrt-24.10`
+- 内置：frps、ZeroTier、OpenVPN、OpenClash（含 Meta 内核）、PassWall（含 xray / sing-box / hysteria / chinadns-ng 等依赖）
+- 界面：LuCI 全中文，默认语言 zh_cn
+- LAN 地址：192.168.11.1
+- PassWall：路由本机与 LAN 主机的 TCP/UDP 7001-7009 端口在代理端口列表内
+
+## 使用
+
+Actions → Build ImmortalWrt X86 → Run workflow（推送配置文件到 main 也会自动触发）。
+编译完成后固件在 Releases 和 Artifacts 中。
+
+## 文件
+
+- `.github/workflows/build-immortalwrt-x86.yml`：编译流程
+- `x86_64.config`：软件包与镜像选项
+- `diy-part2.sh`：修改 LAN 默认 IP
+- `files/etc/uci-defaults/zz-custom-settings`：首次开机默认设置（中文、时区、PassWall 端口）
+
+## 注意
+
+- OpenClash 与 PassWall 不要同时启用，二者都会接管透明代理。
+- PassWall 默认的“中国大陆 IP 直连”仍然生效：7001-7009 端口的流量若目的地是国内 IP，会按直连处理。

@@ -1,0 +1,30 @@
+#!/bin/sh
+# 首次开机执行（文件名以 zz 开头，确保在各软件包自带的 uci-defaults 之后运行）
+
+# 默认中文界面、时区
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q set system.@system[0].timezone='CST-8'
+uci -q commit system
+
+# LAN 固定 192.168.11.1
+uci -q set network.lan.ipaddr='192.168.11.1'
+uci -q set network.lan.netmask='255.255.255.0'
+uci -q commit network
+
+# PassWall：路由本机 + LAN 主机的 7001-7009 端口都进入代理端口列表
+[ -s /etc/config/passwall ] || cp /usr/share/passwall/0_default_config /etc/config/passwall 2>/dev/null
+if [ -s /etc/config/passwall ]; then
+  uci -q set passwall.@global[0].localhost_proxy='1'
+  uci -q set passwall.@global[0].client_proxy='1'
+  uci -q set passwall.@global[0].tcp_proxy_mode='proxy'
+  uci -q set passwall.@global[0].udp_proxy_mode='proxy'
+  uci -q set passwall.@global_forwarding[0].tcp_redir_ports='22,25,53,80,143,443,465,587,853,873,993,995,5222,7001:7009,8080,8443,9418'
+  uci -q set passwall.@global_forwarding[0].udp_redir_ports='1:65535'
+  uci -q set passwall.@global_forwarding[0].tcp_no_redir_ports='disable'
+  uci -q set passwall.@global_forwarding[0].udp_no_redir_ports='disable'
+  uci -q commit passwall
+fi
+
+exit 0

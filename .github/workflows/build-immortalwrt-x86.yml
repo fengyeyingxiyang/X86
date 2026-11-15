@@ -1,0 +1,146 @@
+name: Build ImmortalWrt X86
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "ImmortalWrt 源码分支"
+        required: false
+        default: "openwrt-24.10"
+  push:
+    branches: [main]
+    paths:
+      - "x86_64.config"
+      - "diy-part2.sh"
+      - "files/**"
+      - ".github/workflows/build-immortalwrt-x86.yml"
+
+permissions:
+  contents: write
+
+env:
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
+  REPO_BRANCH: ${{ github.event.inputs.branch || 'openwrt-24.10' }}
+  CONFIG_FILE: x86_64.config
+  DIY_SCRIPT: diy-part2.sh
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib \
+            git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev \
+            libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool \
+            lrzsz mkisofs msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pyelftools python3-setuptools \
+            qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
+          sudo timedatectl set-timezone "$TZ" || true
+
+      - name: Clone ImmortalWrt source
+        run: git clone --depth 1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
+
+      - name: Add extra feeds and packages
+        working-directory: openwrt
+        run: |
+          # PassWall 及其依赖包（xray/sing-box/chinadns-ng 等）
+          echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" >> feeds.conf.default
+          echo "src-git passwall https://github.com/xiaorouji/openwrt-passwall.git;main" >> feeds.conf.default
+          # OpenClash
+          git clone --depth 1 -b master https://github.com/vernesong/OpenClash.git /tmp/OpenClash
+          mkdir -p package/custom
+          cp -r /tmp/OpenClash/luci-app-openclash package/custom/luci-app-openclash
+
+      - name: Update and install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          # 去掉官方源里与 passwall-packages 重复的包，避免版本冲突
+          rm -rf feeds/packages/net/{xray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-libev,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,trojan-plus,tuic-client,v2ray-plugin,xray-plugin,geoview,shadow-tls}
+          rm -rf feeds/luci/applications/luci-app-passwall
+          ./scripts/feeds install -a
+          ./scripts/feeds install -f -p passwall_packages -a
+          ./scripts/feeds install -f -p passwall luci-app-passwall
+
+      - name: Load custom config and files
+        run: |
+          [ -e files ] && cp -r files openwrt/files
+          cp "$CONFIG_FILE" openwrt/.config
+          chmod +x "$DIY_SCRIPT"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_SCRIPT"
+
+      - name: Download OpenClash core (Meta, amd64)
+        run: |
+          mkdir -p openwrt/files/etc/openclash/core
+          if curl -fL --retry 3 -o /tmp/meta.tar.gz https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-amd64.tar.gz; then
+            tar -xzf /tmp/meta.tar.gz -C /tmp
+            mv /tmp/clash openwrt/files/etc/openclash/core/clash_meta
+            chmod +x openwrt/files/etc/openclash/core/clash_meta
+          else
+            echo "::warning::OpenClash 内核下载失败，固件内不含内核，可在 Web 界面中在线更新"
+          fi
+
+      - name: Generate full config and verify packages
+        working-directory: openwrt
+        run: |
+          make defconfig
+          missing=0
+          for p in luci luci-app-passwall luci-app-openclash luci-app-frps luci-app-zerotier luci-app-openvpn \
+                   luci-i18n-base-zh-cn luci-i18n-frps-zh-cn luci-i18n-zerotier-zh-cn luci-i18n-openvpn-zh-cn \
+                   frps zerotier openvpn-openssl xray-core chinadns-ng dnsmasq-full; do
+            if ! grep -q "^CONFIG_PACKAGE_${p}=y" .config; then
+              echo "::error::包未被选中或不存在: ${p}"
+              missing=1
+            fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          grep -E "^CONFIG_TARGET_(x86|x86_64)=y" .config
+
+      - name: Download sources
+        working-directory: openwrt
+        run: |
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \; -exec rm -f {} \; || true
+
+      - name: Compile firmware
+        working-directory: openwrt
+        run: |
+          make -j$(($(nproc) + 1)) || make -j1 V=s
+
+      - name: Collect firmware
+        run: |
+          mkdir -p firmware
+          cd openwrt/bin/targets/x86/64
+          cp -f *.img.gz *.manifest sha256sums config.buildinfo "$GITHUB_WORKSPACE/firmware/" 2>/dev/null || true
+          ls -lh "$GITHUB_WORKSPACE/firmware"
+          echo "RELEASE_TAG=ImmortalWrt-X86-$(date +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ImmortalWrt-X86-firmware
+          path: firmware/
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
+          body: |
+            ImmortalWrt x86_64 固件（LAN: 192.168.11.1，默认中文界面）
+            内置：frps / ZeroTier / OpenVPN / OpenClash / PassWall
+          files: firmware/*
