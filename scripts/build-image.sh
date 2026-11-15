@@ -15,7 +15,7 @@ cd "$IB" || exit 1
 for attempt in $(seq 1 15); do
   echo "=== make image（第 $attempt 次）==="
   make image PROFILE="generic" PACKAGES="$PKGS" FILES="$FILES_DIR" \
-    ROOTFS_PARTSIZE=1024 KERNEL_PARTSIZE=64 2>&1 | tee build.log
+    ROOTFS_PARTSIZE=1024 2>&1 | tee build.log
   [ "${PIPESTATUS[0]}" = 0 ] && exit 0
 
   missing="$(sed -nE 's/^[[:space:]]+([^[:space:]]+) \(no such package\).*/\1/p' build.log | sort -u)"

@@ -1,34 +1,22 @@
 #!/bin/sh
-# 首次开机执行（文件名以 zz 开头，确保在各软件包自带的 uci-defaults 之后运行）
+# 首次开机执行。只设置官方默认值之外的内容：
+#   - 时区、国内 NTP：官方 99-default-settings-chinese 已设置，这里不重复
+#   - PassWall 的“大陆直连 / 本机代理 / LAN 代理”：官方默认配置已是这些值，这里不重复
 
-# 默认中文界面、时区
+# 默认中文界面（官方默认是 auto，跟随浏览器语言）
 uci -q set luci.main.lang='zh_cn'
 uci -q commit luci
-uci -q set system.@system[0].zonename='Asia/Shanghai'
-uci -q set system.@system[0].timezone='CST-8'
-uci -q commit system
 
 # LAN 固定 192.168.11.1
 uci -q set network.lan.ipaddr='192.168.11.1'
 uci -q set network.lan.netmask='255.255.255.0'
 uci -q commit network
 
-# PassWall：中国大陆外代理模式（大陆 IP/域名直连，其余走代理）
-# 路由本机 + LAN 主机的 TCP 7001-7009 加入代理端口列表（UDP 默认全端口）
-[ -s /etc/config/passwall ] || cp /usr/share/passwall/0_default_config /etc/config/passwall 2>/dev/null
-if [ -s /etc/config/passwall ]; then
-  uci -q set passwall.@global[0].localhost_proxy='1'
-  uci -q set passwall.@global[0].client_proxy='1'
-  uci -q set passwall.@global[0].tcp_proxy_mode='proxy'
-  uci -q set passwall.@global[0].udp_proxy_mode='proxy'
-  uci -q set passwall.@global[0].chn_list='direct'
-  uci -q set passwall.@global[0].use_gfw_list='1'
-  uci -q set passwall.@global_forwarding[0].tcp_redir_ports='22,25,53,80,143,443,465,587,853,873,993,995,5222,7001:7009,8080,8443,9418'
-  uci -q set passwall.@global_forwarding[0].udp_redir_ports='1:65535'
-  uci -q set passwall.@global_forwarding[0].tcp_no_redir_ports='disable'
-  uci -q set passwall.@global_forwarding[0].udp_no_redir_ports='disable'
-  uci -q commit passwall
-fi
+# PassWall：在官方默认的 TCP 代理端口基础上加入 7001-7009
+# （配合 psw-port-fix 补丁，节点自身地址的这些端口也会走代理）
+[ -s /etc/config/passwall ] || cp /usr/share/passwall/0_default_config /etc/config/passwall
+uci -q set passwall.@global_forwarding[0].tcp_redir_ports='22,25,53,80,143,443,465,587,853,873,993,995,5222,7001:7009,8080,8443,9418'
+uci -q commit passwall
 
 # 启用 PassWall 端口补丁服务（PassWall 升级后自动重新打补丁）
 /etc/init.d/psw-port-fix enable
