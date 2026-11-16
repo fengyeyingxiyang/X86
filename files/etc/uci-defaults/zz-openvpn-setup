@@ -1,10 +1,12 @@
 #!/bin/sh
 # 首次开机：生成 OpenVPN 服务端证书 + 5 个客户端文件
+# 协议：改上面的 PROTO 即可（tcp / udp）
 # 客户端文件位置：/etc/openvpn/clients/client1.ovpn ... client5.ovpn
 # __OVPN_REMOTE__ 在编译时由工作流替换为实际域名/IP
 
 REMOTE="__OVPN_REMOTE__"
 PORT=1194
+PROTO=tcp   # tcp 或 udp
 VPN_NET="10.8.0.0"
 LAN_NET="192.168.11.0"
 DIR=/etc/openvpn
@@ -86,7 +88,7 @@ chmod 600 "$PKI"/*.key
 # 服务端配置
 cat > $DIR/server.conf <<EOF
 port $PORT
-proto udp
+proto ${PROTO}-server
 dev tun0
 topology subnet
 server $VPN_NET 255.255.255.0
@@ -111,7 +113,7 @@ for i in 1 2 3 4 5; do
   {
     echo "client"
     echo "dev tun"
-    echo "proto udp"
+    echo "proto ${PROTO}-client"
     echo "remote $REMOTE $PORT"
     echo "resolv-retry infinite"
     echo "nobind"
@@ -127,7 +129,7 @@ for i in 1 2 3 4 5; do
   } > "$CLIENTS/client$i.ovpn"
   chmod 600 "$CLIENTS/client$i.ovpn"
 done
-rm -rf "$T"
+cd / && rm -rf "$T"
 
 # 启用服务端实例
 uci -q delete openvpn.myvpn
@@ -160,7 +162,7 @@ uci -q set firewall.ovpn_fwd_wan.dest='wan'
 uci -q set firewall.ovpn_allow=rule
 uci -q set firewall.ovpn_allow.name='Allow-OpenVPN'
 uci -q set firewall.ovpn_allow.src='wan'
-uci -q set firewall.ovpn_allow.proto='udp'
+uci -q set firewall.ovpn_allow.proto="$PROTO"
 uci -q set firewall.ovpn_allow.dest_port="$PORT"
 uci -q set firewall.ovpn_allow.target='ACCEPT'
 uci commit firewall
